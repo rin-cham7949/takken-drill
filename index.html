@@ -530,11 +530,11 @@ const byId = new Map(Q.map(q => [q.id, q]));
 // Use the same one-based choice numbers in grading, saved history and JSON exports.
 const marks = ['○', '×'];
 const marubatsu = JSON.parse(document.getElementById('marubatsu').textContent).map(item => {
-  const {era, no, note, baseline} = byId.get(item.question_id);
+  const {era, no, note, baseline, video} = byId.get(item.question_id);
   const correct = item.answer ? 1 : 2;
   return {
     id: item.item_id, exam: item.exam_id, era, no, note, baseline, binary: true,
-    domain: item.domain, tags: item.tags, stem: item.statement, explanation: item.explanation,
+    domain: item.domain, tags: item.tags, stem: item.statement, explanation: item.explanation, video,
     choices: marks, correct, correct_choices: [correct]
   };
 });
@@ -1344,10 +1344,24 @@ function explanation(q, a, live = false) {
   }
   return box;
 }
+function videoLink(video) {
+  const link = el('a', 'video', icon('play'), el('span', '', '関連講義をYouTubeで見る',
+    el('small', '', clock(video.start_sec * 1000) + '〜　' + (video.chapter || video.title || 'あこ課長'))),
+    icon('external'));
+  const url = new URL('https://www.youtube.com/watch');
+  url.searchParams.set('v', video.video_id);
+  url.searchParams.set('t', video.start_sec + 's');
+  link.href = url.href;
+  link.title = video.title || '';
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  return link;
+}
 function answerDetail(q, a) {
   const detail = el('div', 'panel detail', el('h2', '', '解説'));
   if (q.binary) {
     detail.append(el('p', 'prose', q.explanation));
+    if (q.video) detail.append(videoLink(q.video));
     return detail;
   }
   const video = q.video;
@@ -1355,19 +1369,7 @@ function answerDetail(q, a) {
   // the official correction to ア. Keep the linked lecture and question explanation.
   const summary = q.id === '2021-12-Q44' ? '' : video?.summary;
   if (summary) detail.append(el('p', 'prose', summary.replace(/\*\*/g, '')));
-  if (video) {
-    const link = el('a', 'video', icon('play'), el('span', '', '関連講義をYouTubeで見る',
-      el('small', '', clock(video.start_sec * 1000) + '〜　' + (video.chapter || video.title || 'あこ課長'))),
-      icon('external'));
-    const url = new URL('https://www.youtube.com/watch');
-    url.searchParams.set('v', video.video_id);
-    url.searchParams.set('t', video.start_sec + 's');
-    link.href = url.href;
-    link.title = video.title || '';
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    detail.append(link);
-  }
+  if (video) detail.append(videoLink(video));
   const placeholder = e => !e || /^(正解肢|不正解の肢)。?$/.test(e.trim());
   const useFallback = q.expl.some(placeholder);
   if (q.fallback_explanation) {
