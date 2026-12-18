@@ -86,7 +86,7 @@ main { padding-bottom: env(safe-area-inset-bottom, 0px); }
   min-height: var(--tap); font-size: var(--text-sm); color: var(--color-muted); white-space: nowrap;
 }
 .text-button .icon { width: 18px; height: 18px; }
-.primary, .secondary {
+.primary, .secondary, .danger {
   display: flex; align-items: center; justify-content: center; gap: var(--space-xs);
   min-height: 56px; width: 100%; padding-inline: var(--space-md); font-weight: 600; text-align: center;
   border: var(--rule-hair) solid transparent;
@@ -95,6 +95,7 @@ main { padding-bottom: env(safe-area-inset-bottom, 0px); }
 .primary:disabled { color: var(--color-muted); background: var(--color-paper-3); cursor: not-allowed; }
 .secondary { color: var(--color-ink); border-color: var(--color-rule-2); background: var(--color-paper); }
 .secondary:disabled { color: var(--color-muted); background: var(--color-paper-2); border-color: var(--color-rule); cursor: not-allowed; }
+.danger { color: var(--color-accent-ink); background: var(--color-bad); }
 
 /* Top bar */
 header { border-bottom: var(--rule-hair) solid var(--color-rule); padding-top: env(safe-area-inset-top, 0px); }
@@ -143,6 +144,22 @@ header { border-bottom: var(--rule-hair) solid var(--color-rule); padding-top: e
 .metric strong small { font-size: var(--text-sm); font-weight: 400; font-stretch: normal; letter-spacing: 0; color: var(--color-muted); }
 .metric small.muted { font-size: var(--text-xs); }
 .metric .bar { margin-top: var(--space-2xs); }
+.record-tools { display: flex; justify-content: flex-end; margin-top: var(--space-md); }
+.record .record-tools .text-button { color: var(--color-muted); }
+
+/* Per-exam history deletion */
+.purge-list { border-top: var(--rule-hair) solid var(--color-rule); }
+.purge-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-sm);
+  padding-block: var(--space-sm); border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+.purge-row strong { display: block; font-size: var(--text-md); font-weight: 600; }
+.purge-row small { display: block; font-size: var(--text-xs); line-height: 1.6; color: var(--color-muted); overflow-wrap: anywhere; }
+.purge-row .text-button { min-width: var(--tap); padding-inline: var(--space-xs); color: var(--color-bad); }
+.purge-row .text-button:disabled { color: var(--color-rule-2); cursor: not-allowed; }
+.purge-target { padding: var(--space-sm) var(--space-md); background: var(--color-paper-2); border-left: 2px solid var(--color-bad); }
+.purge-target strong { display: block; font-size: var(--text-lg); font-weight: 600; }
+#dialog-body .purge-done { color: var(--color-good); }
 
 /* Passing score prediction panel */
 .prediction { margin-top: var(--space-xl); padding: var(--space-md) var(--card-pad) var(--card-pad); }
@@ -499,6 +516,8 @@ textarea {
   .mastery-tile.is-mastered:hover { background: var(--color-focus); }
   .video:hover > span { text-decoration: underline; text-decoration-color: var(--color-accent); text-underline-offset: 0.22em; }
   .primary:hover:not(:disabled) { background: var(--color-focus); }
+  .danger:hover:not(:disabled) { background: oklch(84% 0.1 22); }
+  .purge-row .text-button:hover:not(:disabled) { color: var(--color-ink); }
 }
 
 /* Motion: one settle per view, a small reward on a hit, confetti only on the score */
@@ -742,6 +761,7 @@ body.no-effects .quiz .verdict.good h2::after { display: none; }
   <symbol id="pause" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z" fill="currentColor" stroke="none"/></symbol>
   <symbol id="skip" viewBox="0 0 24 24"><path d="M5 5v14l10-7z" fill="currentColor" stroke="none"/><path d="M18 5v14"/></symbol>
   <symbol id="external" viewBox="0 0 24 24"><path d="M19 13v7H4V5h7m3-1h6v6m0-6L10 14"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M10 3h4M6.5 7l1 14h9l1-14M10 11v6m4-6v6"/></symbol>
   <symbol id="copy" viewBox="0 0 24 24"><rect x="7" y="7" width="13" height="14" rx="2"/><path d="M4 16V3h12"/></symbol>
   <symbol id="art-exam" viewBox="0 0 24 24">
     <rect x="4.5" y="4" width="15" height="18" rx="2"/>
@@ -818,6 +838,9 @@ body.no-effects .quiz .verdict.good h2::after { display: none; }
         </div>
       </div>
       <div class="metrics"></div>
+      <div class="record-tools">
+        <button class="text-button" id="purge" aria-label="学習記録を試験回ごとに削除"><svg class="icon" aria-hidden="true"><use href="#trash"/></svg>試験回ごとに削除</button>
+      </div>
       <aside class="note" id="backup" hidden></aside>
     </section>
     <section class="panel mastery" id="home-mastery"></section>
@@ -897,6 +920,11 @@ const main = $('main');
 const dialog = $('dialog');
 const pad = n => String(n).padStart(2, '0');
 const domainName = key => domains.get(key) || key;
+// "2020-10" -> "2020年10月" when the year had two sittings, otherwise "2022年".
+function examName(exam) {
+  const [year, month] = exam.split('-');
+  return exams.filter(e => e.startsWith(year + '-')).length > 1 ? year + '年' + Number(month) + '月' : year + '年';
+}
 const pct = stat => stat && stat.total ? Math.round(100 * stat.hits / stat.total) + '%' : '—';
 function clock(ms, full = false) {
   const sec = Math.floor(ms / 1000);
@@ -1161,10 +1189,58 @@ function readHistory(raw) {
 }
 
 // Leave unreadable storage untouched, even if only part of a log is invalid.
+// Deleted exam sets are dropped here so a stale store or tab cannot merge them back.
 function readStoredLog(raw) {
-  try { return readHistory(raw); }
+  try {
+    const history = readHistory(raw);
+    const kept = purges.length ? history.valid.filter(a => !purged(a)) : history.valid;
+    return {...history, valid: kept, dropped: history.valid.length - kept.length};
+  }
   catch { return {valid:[], skipped:1}; }
 }
+
+// Per-exam deletion. Each purge removes that exam's answers recorded up to its
+// timestamp (legacy rows without one included) and stays active for this page.
+let purges = [];
+const purgeChannel = (() => {
+  try { return new BroadcastChannel('takken6y'); } catch { return null; }
+})();
+function purged(a) {
+  const exam = byId.get(a.id).exam;
+  return purges.some(p => p.exam === exam && (a.at || '') <= p.at);
+}
+function setCounts(exam, history = attempts) {
+  const counts = {past: 0, binary: 0};
+  for (const a of history) {
+    const q = byId.get(a.id);
+    if (q.exam === exam) counts[q.binary ? 'binary' : 'past']++;
+  }
+  return counts;
+}
+function applyPurge(purge) {
+  purges.push(purge);
+  const before = attempts.length;
+  attempts = attempts.filter(a => !purged(a));
+  const removed = before - attempts.length;
+  if (!removed) return 0;
+  if (backedUp > attempts.length) {
+    backedUp = attempts.length;
+    try { localStorage.setItem(BACKUP_COUNT, String(backedUp)); } catch { /* Session only. */ }
+  }
+  saveHistory();
+  drawHomeData();
+  return removed;
+}
+function purgeSet(exam) {
+  const purge = {exam, at: new Date().toISOString()};
+  const removed = applyPurge(purge);
+  try { purgeChannel?.postMessage(purge); } catch { /* Other tabs reconcile on reload. */ }
+  return removed;
+}
+purgeChannel?.addEventListener('message', ({data}) => {
+  if (data?.clear) purges = [];
+  else if (exams.includes(data?.exam) && typeof data.at === 'string') applyPurge({exam: data.exam, at: data.at});
+});
 
 // Keep the greater multiplicity of each attempt. Older logs can contain
 // multiple identical answers with no timestamp or duration.
@@ -1250,7 +1326,8 @@ function syncDatabase(snapshot) {
         protectDatabase = skipped > 0;
         added = mergeHistory(valid);
       }
-      if (!attempts.length) return;
+      // An emptied history (all sets deleted) must still overwrite the stored copy.
+      if (!attempts.length && raw === undefined) return;
       // Reuse the synchronous mirror unless more answers arrived while waiting.
       if (!snapshot || count !== attempts.length) snapshot = JSON.stringify(attempts);
       if (added) {
@@ -1325,13 +1402,14 @@ function record(a) {
 }
 window.addEventListener('storage', event => {
   if (event.key !== LOG || !event.newValue) return;
-  const {valid, skipped} = readStoredLog(event.newValue);
+  const {valid, skipped, dropped} = readStoredLog(event.newValue);
   if (skipped) {
     protectLocal = true;
     localOK = false;
   }
   const added = mergeHistory(valid);
-  if (valid.length < attempts.length) saveLocal(JSON.stringify(attempts));
+  // Also overwrite a stale snapshot that still holds a deleted set.
+  if (valid.length < attempts.length || dropped) saveLocal(JSON.stringify(attempts));
   if (added) {
     syncDatabase();
     drawHomeData();
@@ -1446,7 +1524,9 @@ function disclosure(label, ...children) {
 function openDialog(title, ...children) {
   $('#dialog-title').textContent = title;
   $('#dialog-body').replaceChildren(...children);
-  if (dialog.showModal) dialog.showModal();
+  // Switching steps inside an open dialog: keep it open and move focus off the removed button.
+  if (dialog.hasAttribute('open')) $('#close').focus();
+  else if (dialog.showModal) dialog.showModal();
   else {
     dialog.classList.add('overlay');
     dialog.setAttribute('open', '');
@@ -1526,6 +1606,9 @@ function importLog() {
       status.textContent = '読み込める解答記録がありません。';
       return;
     }
+    // A deliberate import may restore deleted sets, so stop filtering them in every tab.
+    purges = [];
+    try { purgeChannel?.postMessage({clear: true}); } catch { /* Best effort. */ }
     const added = mergeHistory(valid);
     if (added) {
       saveHistory();
@@ -1550,6 +1633,46 @@ function importLog() {
   openDialog('解答記録を読み込む',
     el('p', '', '書き出した記録を今の履歴に追加します。重複した解答は二重に数えません。'),
     file, choose, field, restore, status);
+}
+function countLabel({past, binary}) {
+  return '過去問 ' + past + '件・一問一答 ' + binary + '件';
+}
+function purgeDialog(done = '') {
+  const list = el('div', 'purge-list');
+  for (const exam of exams) {
+    const counts = setCounts(exam);
+    const total = counts.past + counts.binary;
+    const era = Q.find(q => q.exam === exam).era;
+    const pick = btn('text-button', () => confirmPurge(exam), icon('trash'), '削除');
+    pick.disabled = !total;
+    pick.setAttribute('aria-label', examName(exam) + 'の学習記録を削除');
+    const row = el('div', 'purge-row',
+      el('div', '', el('strong', 'num', examName(exam)),
+        el('small', '', era), el('small', 'num', total ? countLabel(counts) : '記録なし')),
+      pick);
+    row.dataset.exam = exam;
+    list.append(row);
+  }
+  const status = el('p', done ? 'purge-done' : 'muted', done);
+  status.setAttribute('role', 'status');
+  openDialog('試験回ごとに記録を削除',
+    el('p', '', '選んだ回の過去問の解答と、その回の問題から作った一問一答の解答を削除します。ほかの回の記録は残ります。'),
+    status, list);
+}
+function confirmPurge(exam) {
+  const counts = setCounts(exam);
+  const total = counts.past + counts.binary;
+  const name = examName(exam);
+  openDialog('この記録を削除しますか？',
+    el('div', 'purge-target', el('strong', 'num', name), el('small', 'muted', Q.find(q => q.exam === exam).era)),
+    el('p', 'num', countLabel(counts) + '、計' + total + '件を削除します。'),
+    el('p', 'muted', '削除すると元に戻せません。残したい場合は先に書き出してください。進捗・予測スコア・習熟マップは残りの記録で計算し直します。'),
+    btn('text-button', exportLog, icon('download'), '先に書き出す'),
+    btn('danger', () => {
+      const removed = purgeSet(exam);
+      purgeDialog(name + 'の記録を' + removed + '件削除しました。');
+    }, icon('trash'), total + '件を削除する'),
+    btn('secondary', () => purgeDialog(), 'やめる'));
 }
 function about() {
   openDialog('教材について',
@@ -1749,6 +1872,7 @@ function home() {
   drawHomeData();
   $('#export').addEventListener('click', exportLog);
   $('#import').addEventListener('click', importLog);
+  $('#purge').addEventListener('click', () => purgeDialog());
   $('#about').addEventListener('click', about);
   updateStorageUI();
 }
@@ -2033,6 +2157,13 @@ async function showDiagram(slot, q) {
       const focus = claims.find(c => c.dataset.itemId === q.id) ??
         claims.find(c => c.dataset.choice === String(q.choiceNo) || c.dataset.choice === 'アイウエ'[q.choiceNo - 1]);
       focus?.classList.add('vd-focus');
+      // The card header states the four-choice answer; in binary mode that
+      // reads as this statement's answer, so restate it for this statement.
+      const row = card.querySelector('.vd-row');
+      if (row) {
+        const mark = q.correct === 1 ? '○' : '×';
+        row.replaceChildren(el('b', 'vd-badge', 'この肢は ' + mark));
+      }
     }
     slot.replaceChildren(card);
   } catch {
