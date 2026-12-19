@@ -8,75 +8,35 @@
 body{font-family:-apple-system,sans-serif;margin:20px;line-height:1.6;background:#111;color:#eee}
 section{margin:24px 0;padding:16px;border:1px solid #444;border-radius:12px}
 audio{width:100%}
-button{padding:10px 16px;font-size:16px;border-radius:10px}
 .status{color:#aaa;font-size:14px;word-break:break-all}
 </style>
 </head>
 <body>
 <h1>Drive音声 再生テスト</h1>
-<p class="status" id="env"></p>
+<p>2020年10月 問1の肢1。音声はGoogle Driveにあります。</p>
 
 <section>
-<h2>0. 対照: 外部MP3直リンク</h2>
-<audio id="z" controls preload="metadata" src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3"></audio>
-<p class="status" id="sz">読み込み待ち</p>
+<h2>E. Opus Drive API直再生</h2>
+<audio id="e" controls preload="metadata" src="https://www.googleapis.com/drive/v3/files/1gfhv-6Q1yVjDRww5BXDSoqVFifFj794o?alt=media&key=AIzaSyBVVjQTg3ibRWNeFJ4qdNzrr3O5RVqqOxk"></audio>
+<p class="status" id="se">読み込み待ち</p>
 </section>
 
 <section>
-<h2>A. Opus fetch→Blob</h2>
-<audio id="a" controls preload="none"></audio>
-<p><button id="ba">Aを読み込む</button></p>
-<p class="status" id="sa">未読み込み</p>
-</section>
-
-<section>
-<h2>B. MP3 fetch→Blob</h2>
-<audio id="b" controls preload="none"></audio>
-<p><button id="bb">Bを読み込む</button></p>
-<p class="status" id="sb">未読み込み</p>
-</section>
-
-<section>
-<h2>C. MP3 Drive直リンク</h2>
-<audio id="c" controls preload="metadata" src="https://drive.usercontent.google.com/download?id=19AZ47q7m8pAqKH--HSxlhxunWLqEiyuk&export=download"></audio>
-<p class="status" id="sc">読み込み待ち</p>
+<h2>F. MP3 Drive API直再生</h2>
+<audio id="f" controls preload="metadata" src="https://www.googleapis.com/drive/v3/files/19AZ47q7m8pAqKH--HSxlhxunWLqEiyuk?alt=media&key=AIzaSyBVVjQTg3ibRWNeFJ4qdNzrr3O5RVqqOxk"></audio>
+<p class="status" id="sf">読み込み待ち</p>
 </section>
 
 <script>
-var probe=document.createElement('audio');
-document.getElementById('env').textContent=
-  'canPlayType opus='+(probe.canPlayType('audio/ogg; codecs=opus')||'(なし)')+
-  ' / mp3='+(probe.canPlayType('audio/mpeg')||'(なし)')+
-  ' / UA='+navigator.userAgent;
 function wire(audioId,statusId){
   var a=document.getElementById(audioId),s=document.getElementById(statusId);
-  a.addEventListener('loadedmetadata',function(){s.textContent='読み込みOK 長さ約'+Math.round(a.duration)+'秒 readyState='+a.readyState;});
-  a.addEventListener('canplay',function(){s.textContent='再生可能 readyState='+a.readyState+' 長さ約'+Math.round(a.duration)+'秒';});
+  a.addEventListener('loadedmetadata',function(){s.textContent='読み込みOK 長さ約'+Math.round(a.duration)+'秒';});
   a.addEventListener('playing',function(){s.textContent='再生中';});
   a.addEventListener('ended',function(){s.textContent='再生終了';});
-  a.addEventListener('error',function(){s.textContent='エラー code='+(a.error?a.error.code:'不明')+' readyState='+a.readyState+' networkState='+a.networkState;},true);
-  return a;
+  a.addEventListener('error',function(){s.textContent='エラー code='+(a.error?a.error.code:'不明');},true);
 }
-function loadBlob(btnId,audioId,statusId,url,type){
-  var btn=document.getElementById(btnId),a=wire(audioId,statusId),s=document.getElementById(statusId);
-  btn.addEventListener('click',function(){
-    s.textContent='fetch中…';
-    fetch(url).then(function(r){
-      s.textContent='fetch応答 HTTP '+r.status+' type='+(r.headers.get('content-type')||'?')+' finalURL='+r.url;
-      if(!r.ok)throw new Error('HTTP '+r.status);
-      return r.arrayBuffer();
-    }).then(function(buf){
-      var head=Array.from(new Uint8Array(buf.slice(0,4))).map(function(x){return String.fromCharCode(x);}).join('');
-      a.src=URL.createObjectURL(new Blob([buf],{type:type}));
-      a.load();
-      s.textContent='取得OK '+Math.round(buf.byteLength/1024)+'KB 先頭='+head+'。上の再生ボタンを押してください';
-    }).catch(function(e){s.textContent='fetchエラー: '+e.message;});
-  });
-}
-wire('z','sz');
-loadBlob('ba','a','sa','https://drive.usercontent.google.com/download?id=1gfhv-6Q1yVjDRww5BXDSoqVFifFj794o&export=download','audio/ogg; codecs=opus');
-loadBlob('bb','b','sb','https://drive.usercontent.google.com/download?id=19AZ47q7m8pAqKH--HSxlhxunWLqEiyuk&export=download','audio/mpeg');
-wire('c','sc');
+wire('e','se');
+wire('f','sf');
 </script>
 </body>
 </html>
