@@ -311,6 +311,8 @@ footer .icon, footer .text-button .icon { width: 15px; height: 15px; }
 .feedback { margin-top: var(--space-lg); scroll-margin-top: 80px; }
 .good { --signal: var(--color-good); --tint: var(--color-good-tint); --outline: var(--color-good-edge); }
 .bad { --signal: var(--color-bad); --tint: var(--color-bad-tint); --outline: var(--color-bad-edge); }
+.caution { --signal: var(--color-caution); --tint: var(--color-caution-tint); --outline: var(--color-caution); }
+.verdict-mark { font-size: var(--text-xl); line-height: 1; font-weight: 600; }
 .choice.good, .choice.bad { border-color: var(--outline); background: var(--tint); }
 .verdict { padding: var(--space-md) var(--card-pad); background: var(--tint); border-top: 2px solid var(--signal); }
 .good .badge, .bad .badge { color: var(--signal); background: var(--tint); }
@@ -367,6 +369,15 @@ footer .icon, footer .text-button .icon { width: 15px; height: 15px; }
 .marubatsu .choice:disabled { color: var(--color-muted); }
 .marubatsu .choice:disabled .mark { color: var(--signal, var(--color-muted)); }
 .marubatsu .choice[aria-pressed=true] { border-color: var(--signal); }
+.marubatsu .unknown {
+  margin-top: var(--space-xs); border-style: dashed; color: var(--color-ink-2);
+  background: transparent; text-align: left; justify-content: center;
+}
+.marubatsu .unknown:enabled:hover { border-color: var(--color-caution); color: var(--color-caution); }
+.marubatsu .unknown[aria-pressed=true] { border-color: var(--color-caution); color: var(--color-caution); }
+.unknown-mark { font-size: var(--text-xl); line-height: 1; font-weight: 300; color: var(--color-caution); }
+.unknown-label { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.5; }
+.unknown-label small { color: var(--color-muted); font-size: var(--text-xs); font-weight: 400; }
 .key-hint { text-align: center; }
 @media (hover: none), (max-width: 480px) { .key-hint { display: none; } }
 .feedback .dock { position: static; padding: 0; }
@@ -964,10 +975,13 @@ function clock(ms, full = false) {
 }
 
 // Always derive grading and tag assignments from this bank, including legacy attempts.
+// Marubatsu "わからない" is chosen 0: never ok, so it counts as not-yet-learned
+// in accuracy, mastery streaks and the score prediction instead of a lucky guess.
 function grade(q, chosen, ms, at = new Date().toISOString()) {
   const {id, era, no, domain, tags, correct, correct_choices} = q;
   return {id, era, no, domain, tags, chosen, correct, correct_choices,
-    ok: correct_choices.includes(chosen), at, time_ms: ms};
+    ok: correct_choices.includes(chosen), ...(chosen === 0 ? {unknown: true} : {}),
+    at, time_ms: ms};
 }
 function selectedTags(q, chosen) {
   if (q.binary) return q.tags;
@@ -1212,7 +1226,8 @@ function readHistory(raw) {
   const valid = [];
   for (const a of rows) {
     const q = byId.get(a?.id);
-    if (!q || !Number.isInteger(a.chosen) || a.chosen < 1 || a.chosen > q.choices.length) continue;
+    if (!q || !Number.isInteger(a.chosen) || a.chosen < (q.binary ? 0 : 1) ||
+        a.chosen > q.choices.length) continue;
     const ms = Number.isSafeInteger(a.time_ms) && a.time_ms >= 0 ? a.time_ms : null;
     valid.push(grade(q, a.chosen, ms, typeof a.at === 'string' ? a.at : null));
   }
@@ -1623,6 +1638,9 @@ function tone(kind, streak = 1) {
     } else if (kind === 'miss') {
       note(330, 0, .014, .25);
       note(294, .105, .011, .28);
+    } else if (kind === 'unknown') {
+      // One soft neutral note: honest "don't know" is not a miss to punish.
+      note(440, 0, .01, .22);
     } else if (kind === 'done') {
       note(392, 0, .023, .36);
       note(523, .105, .023, .38);
@@ -1861,7 +1879,7 @@ function about() {
   openDialog('教材について',
     el('p', '', '出題元　宅地建物取引士資格試験（不動産適正取引推進機構）'),
     el('p', '', '収録対象は各回のうち学習用に選定した問題です。欠番は飛ばし、収録した問題数を満点とします。法改正や複数正解に関する注記は採点後に表示します。'),
-    el('p', '', '一問一答は過去問をもとにした○×問題です。書き出した記録では○を1、×を2で表します。'),
+    el('p', '', '一問一答は過去問をもとにした○×問題です。書き出した記録では○を1、×を2、わからないを0で表します。'),
     el('p', '', '関連講義　あこ課長（YouTube）'),
     el('p', '', '動画は関連する論点の講義です。要約・解説には自動生成された文章が含まれます。'),
     el('p', 'muted', '履歴はブラウザの設定や空き容量によって失われることがあります。定期的に書き出して保管してください。'),
@@ -2107,7 +2125,7 @@ function setup(mode) {
       launch.disabled = !size;
       launch.replaceChildren(size ? size + '問を始める' : '対象の問題がありません', icon('arrow'));
       if (size < config.count) hint.textContent = '該当する全' + size + '問を出題します。';
-      else hint.textContent = mode === 'marubatsu' ? 'ランダムに出題します。正しい文には○、誤った文には×を選んでください。'
+      else hint.textContent = mode === 'marubatsu' ? 'ランダムに出題します。正しい文には○、誤った文には×、自信がなければ「わからない」を選んでください。'
         : '1問ずつ正誤・解説と累計の正答率を確認できます。';
     }
     for (const n of sizes) {
@@ -2145,6 +2163,7 @@ window.addEventListener('keydown', event => {
   let button;
   if (key === 'arrowleft' || key === 'o') button = quiz.querySelector('.choice:first-child');
   if (key === 'arrowright' || key === 'x') button = quiz.querySelector('.choice:last-child');
+  if (key === 'arrowdown' || key === 'u') button = quiz.querySelector('.unknown');
   if (key === 'enter' && !event.target.closest?.('button, a, summary')) button = quiz.querySelector('.dock button');
   if (button && !button.disabled) {
     event.preventDefault();
@@ -2199,7 +2218,18 @@ function ask() {
     if (q.binary) option.setAttribute('aria-keyshortcuts', i ? 'ArrowRight X' : 'ArrowLeft O');
     choices.append(option);
   });
-  if (q.binary) body.append(el('p', 'fine key-hint', '← または O で ○　　→ または X で ×　　Enter で次へ'));
+  let unknownButton = null;
+  if (q.binary) {
+    unknownButton = btn('secondary unknown', () => { if (!locked) commit(0); },
+      el('span', 'unknown-mark', '？'),
+      el('span', 'unknown-label', 'わからない',
+        el('small', '', '当てずっぽうにせず解説を見る（未習得として記録）')));
+    unknownButton.setAttribute('aria-keyshortcuts', 'ArrowDown U');
+    unknownButton.setAttribute('aria-pressed', 'false');
+    body.append(unknownButton);
+    body.append(el('p', 'fine key-hint',
+      '← または O で ○　　→ または X で ×　　↓ または U で わからない　　Enter で次へ'));
+  }
   if (exam) page.append(el('div', 'dock', submit));
   show(page, mode);
   const opened = performance.now();
@@ -2219,13 +2249,17 @@ function ask() {
     if (exam) return advance();
     session.streak = a.ok ? session.streak + 1 : 0;
     const showRevenge = revenge && effectsOn;
-    tone(a.ok ? (showRevenge ? 'revenge' : 'ok') : 'miss', session.streak);
+    tone(a.ok ? (showRevenge ? 'revenge' : 'ok') : a.unknown ? 'unknown' : 'miss', session.streak);
     [...choices.children].forEach((b, i) => {
       b.disabled = true;
       if (q.correct_choices.includes(i + 1)) b.classList.add('good');
       else if (n === i + 1) b.classList.add('bad');
       if (n === i + 1) b.setAttribute('aria-pressed', 'true');
     });
+    if (unknownButton) {
+      unknownButton.disabled = true;
+      if (a.unknown) unknownButton.setAttribute('aria-pressed', 'true');
+    }
     const feedback = explanation(q, a, true);
     if (showRevenge) {
       feedback.querySelector('.verdict').classList.add('revenge');
@@ -2267,9 +2301,11 @@ function topicLine(name, s) {
     el('span', 'ratio num', el('small', '', s.hits + '/' + s.total), pct(s)));
 }
 function explanation(q, a, live = false) {
-  const label = n => q.binary ? marks[n - 1] : n;
-  const verdict = el('div', 'verdict ' + (a.ok ? 'good' : 'bad'),
-    el('div', 'between', el('h2', '', icon(a.ok ? 'check' : 'x'), a.ok ? '正解' : '不正解'),
+  const label = n => n === 0 ? 'わからない' : q.binary ? marks[n - 1] : n;
+  const verdict = el('div', 'verdict ' + (a.ok ? 'good' : a.unknown ? 'caution' : 'bad'),
+    el('div', 'between', el('h2', '',
+      a.unknown ? el('span', 'verdict-mark', '？') : icon(a.ok ? 'check' : 'x'),
+      a.ok ? '正解' : a.unknown ? 'わからない' : '不正解'),
       el('span', 'time', icon('timer'), clock(a.time_ms))),
     el('p', '', 'あなたの解答　' + label(a.chosen) + '　　正解　' + q.correct_choices.map(label).join('・')));
   const box = el('section', 'feedback', verdict);
@@ -2489,7 +2525,9 @@ function results() {
     el('h1', '', mode === 'exam' ? queue[0].exam + '　総合分析' : '演習完了'),
     points,
     el('div', 'time', icon('timer'), mode === 'exam' ? '経過時間' : '解答時間', clock(elapsed))));
-  const wrong = el('section', 'panel detail review', el('h2', '', '間違えた問題　' + missed.length + '問'));
+  const wrong = el('section', 'panel detail review', el('h2', '',
+    (missed.some(a => a.unknown) ? '間違えた・わからなかった問題　' : '間違えた問題　') +
+    missed.length + '問'));
   if (!missed.length) wrong.append(el('p', 'muted', '全問正解です！'));
   else wrong.append(...missed.map(reviewItem));
   const backup = el('aside', 'note');
